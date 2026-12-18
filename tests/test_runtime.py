@@ -8,8 +8,9 @@ from dhbridge.brain import BrainHTTPError, BrainUnavailable
 from dhbridge.config import Config
 from dhbridge.contracts import BrainAction, Receipt
 from dhbridge.journal import Journal
+from dhbridge.mcp import McpBodyClient
 from dhbridge.runtime import BridgeRuntime
-from dhbridge.sim import InProcessBody, SimBody
+from dhbridge.sim import FakeMcpBodyServer, InProcessBody, SimBody
 from dhbridge.speech import VoiceAudio
 
 
@@ -383,5 +384,45 @@ def test_optional_face_target_gaze_waits_for_move_finished(tmp_path):
             assert brain.receipts[0].detail == "gaze:object->face_target"
             face_calls = [args for name, args in sim.calls if name == "face_target"]
             assert face_calls == [{"x": 91.0, "y": 30.0}]
+
+    asyncio.run(scenario())
+
+
+def test_live_mcp_session_can_recover_after_ue_restart_and_status_is_visible(tmp_path):
+    async def scenario():
+        sim = SimBody(duration_scale=0.01)
+        server = FakeMcpBodyServer(sim).start()
+        cfg = replace(
+            Config(), state_db=str(tmp_path / "bridge.db"), body_url=server.url,
+            poll_interval_seconds=0.005, ready_poll_seconds=0.01,
+            body_timeout_seconds=2.0, gesture_timeout_seconds=2.0, speech_timeout_seconds=2.0,
+        )
+        journal = Journal(cfg.db_path)
+        brain = RecordingBrain()
+        body = McpBodyClient(server.url, timeout=2)
+        runtime = BridgeRuntime(cfg, body, brain, journal)
+        try:
+            await runtime.initialize()
+            await runtime.wait_body_running(timeout=2.0)
+            await runtime.dispatch([action(1, "expression", name="欣喜", intensity=0.8)])
+            await runtime.wait_idle(timeout=3.0)
+            first = runtime.status()
+            assert first["body_ready"] is True and first["journal"]["acked"] == 1
+            assert first["body_mcp_session_recoveries"] == 0 and first["unacked_receipts"] == 0
+            old_session = body.session
+            new_session = server.invalidate_session()
+            await runtime.dispatch([action(2, "expression", name="难过", intensity=0.8)])
+            await runtime.wait_idle(timeout=3.0)
+            latest = runtime.status()
+            assert body.session == new_session != old_session
+            assert latest["body_ready"] is True
+            assert latest["body_mcp_session_recoveries"] >= 1
+            assert latest["journal"]["acked"] == 2 and latest["journal"]["failed"] == 0
+            assert {row["action_id"] for row in latest["recent_receipts"]} == {1, 2}
+            assert sim.emotion == "sad"
+        finally:
+            await runtime.stop()
+            journal.close()
+            server.close()
 
     asyncio.run(scenario())

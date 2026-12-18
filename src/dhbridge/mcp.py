@@ -10,6 +10,8 @@ import urllib.error
 import urllib.request
 from typing import Any
 
+from . import __version__
+
 
 # These are the reviewed body API 0.3.0 commands the bridge may send. Kept
 # deliberately smaller than the upstream command list: no raw rig control and
@@ -29,6 +31,10 @@ REQUIRED_BODY_COMMANDS = (
 
 class BodyUnavailable(RuntimeError):
     """The editor/MCP endpoint cannot be reached."""
+
+
+class BodySessionExpired(BodyUnavailable):
+    """The MCP server rejected our session before running the tool call."""
 
 
 class BodyProtocolError(RuntimeError):
@@ -92,18 +98,20 @@ class McpBodyClient:
         self._lock = threading.RLock()
         self.server_info: dict[str, Any] = {}
         self._initialized = False
+        self.session_recoveries = 0
 
     def initialize(self, *, force: bool = False) -> dict[str, Any]:
         with self._lock:
             if self._initialized and not force:
                 return self.server_info
             self.session = None
+            self._initialized = False
             self._next_id = 0
             reply = self._post({
                 "jsonrpc": "2.0", "id": self._id(), "method": "initialize",
                 "params": {
                     "protocolVersion": "2025-03-26", "capabilities": {},
-                    "clientInfo": {"name": "linxi-body-bridge", "version": "0.1.0"},
+                    "clientInfo": {"name": "linxi-body-bridge", "version": __version__},
                 },
             })
             if not isinstance(reply, dict) or not isinstance(reply.get("result"), dict):
@@ -141,7 +149,14 @@ class McpBodyClient:
                 detail = exc.read().decode("utf-8", errors="replace")[:300]
             except OSError:
                 pass
-            raise BodyUnavailable(f"body MCP HTTP {exc.code}: {detail}") from exc
+            message = f"body MCP HTTP {exc.code}: {detail}"
+            if exc.code in (400, 404) and payload.get("method") == "tools/call":
+                # A response from the HTTP layer before tools/call returns is a
+                # rejected request, not a tool execution. A 400/404 there is
+                # typically a stale `Mcp-Session-Id` after the UE editor
+                # restarted. call() re-initializes and retries this once.
+                raise BodySessionExpired(message) from exc
+            raise BodyUnavailable(message) from exc
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             raise BodyUnavailable(f"body MCP unreachable: {exc}") from exc
         data = self._decode_reply(text)
@@ -178,41 +193,54 @@ class McpBodyClient:
         with self._lock:
             if not self._initialized:
                 self.initialize()
-            inner = base64.b64encode(json.dumps(
-                {"command": command, "args": arguments},
-                ensure_ascii=False, allow_nan=False, separators=(",", ":"),
-            ).encode("utf-8")).decode("ascii")
-            source = (
-                "import base64,json\n"
-                f"request=json.loads(base64.b64decode({inner!r}))\n"
-                "import digital_human_api as api\n"
-                "print(api.report(api.call(request['command'], **request['args'])))\n"
-            )
-            wrapped = base64.b64encode(source.encode("utf-8")).decode("ascii")
-            code = f"import base64;exec(base64.b64decode({wrapped!r}))"
-            reply = self._post({
-                "jsonrpc": "2.0", "id": self._id(), "method": "tools/call",
-                "params": {"name": "execute_python", "arguments": {"python": code}},
-            })
-            result = reply.get("result") if isinstance(reply, dict) else None
-            if not isinstance(result, dict):
-                raise BodyProtocolError("MCP tools/call returned no result")
-            text = "".join(
-                part.get("text", "") for part in result.get("content", [])
-                if isinstance(part, dict)
-            )
-            if result.get("isError"):
-                raise BodyProtocolError("body tool error: " + text[-300:])
-            payload = None
-            for line in text.splitlines():
-                if line.startswith("DH_API "):
-                    try:
-                        payload = json.loads(line[len("DH_API "):])
-                    except json.JSONDecodeError as exc:
-                        raise BodyProtocolError("DH_API line is malformed") from exc
-            if payload is None:
-                raise BodyProtocolError("body reply has no DH_API result: " + text[-300:])
-            return BodyResult.from_payload(command, payload)
+            try:
+                return self._call_once(command, arguments)
+            except BodySessionExpired:
+                # UE editor Play/Simulate can restart the MCP tool session.
+                # The previous request was refused at the HTTP session layer
+                # and never reached execute_python, so one retry after a fresh
+                # initialize is safe even for play_action/speak_*.
+                self.session_recoveries += 1
+                self.initialize(force=True)
+                return self._call_once(command, arguments)
+
+    def _call_once(self, command: str, arguments: dict[str, Any]) -> BodyResult:
+        """Send one tools/call through the reviewed execute_python envelope."""
+        inner = base64.b64encode(json.dumps(
+            {"command": command, "args": arguments},
+            ensure_ascii=False, allow_nan=False, separators=(",", ":"),
+        ).encode("utf-8")).decode("ascii")
+        source = (
+            "import base64,json\n"
+            f"request=json.loads(base64.b64decode({inner!r}))\n"
+            "import digital_human_api as api\n"
+            "print(api.report(api.call(request['command'], **request['args'])))\n"
+        )
+        wrapped = base64.b64encode(source.encode("utf-8")).decode("ascii")
+        code = f"import base64;exec(base64.b64decode({wrapped!r}))"
+        reply = self._post({
+            "jsonrpc": "2.0", "id": self._id(), "method": "tools/call",
+            "params": {"name": "execute_python", "arguments": {"python": code}},
+        })
+        result = reply.get("result") if isinstance(reply, dict) else None
+        if not isinstance(result, dict):
+            raise BodyProtocolError("MCP tools/call returned no result")
+        text = "".join(
+            part.get("text", "") for part in result.get("content", [])
+            if isinstance(part, dict)
+        )
+        if result.get("isError"):
+            raise BodyProtocolError("body tool error: " + text[-300:])
+        payload = None
+        for line in text.splitlines():
+            if line.startswith("DH_API "):
+                try:
+                    payload = json.loads(line[len("DH_API "):])
+                except json.JSONDecodeError as exc:
+                    raise BodyProtocolError("DH_API line is malformed") from exc
+        if payload is None:
+            raise BodyProtocolError("body reply has no DH_API result: " + text[-300:])
+        return BodyResult.from_payload(command, payload)
 
     def get_version(self) -> BodyResult:
         return self.call("get_version")

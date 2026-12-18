@@ -16,6 +16,8 @@ python -m venv .venv
 Copy-Item config.example.toml dhbridge.toml
 ```
 
+也可以跳过手工建环境和复制配置：在 UE 与大脑都就绪后，直接双击仓库根目录的 `start_bridge.bat`（先建环境，再自动运行 `doctor`，最后启动桥接）；`stop_bridge.bat` 用于人工中断；`demo.bat` 只跑离线演示，不需要 UE。
+
 ## 第一步：只验证身体可用
 
 1. 双击身体的 `DigitalHuman.uproject`；首次加载会编译着色器，等待完成。
@@ -62,6 +64,8 @@ python <身体仓库>\docs\brain_client_stage1.py body
 | `body API ... lacks commands` 或低于 0.3.x | 身体仓库版本不够新，必须包含 `0.3.0` 的语音、表情淡入与 `face_target`/`stop_move` 等命令 |
 | `body Play/Simulate: not running` | 编辑器开着但没点 Play/Simulate，或刚重启了播放；让模拟保持运行后重新运行 doctor |
 | Windows 代理干扰 | 桥接客户端显式绕过代理访问 loopback；若你改过上游端口，确保仍为回环且本地防火墙允许 |
+
+如果 UE 在桥接运行中重启了 Play/Simulate：桥接器会对被拒的 MCP 会话（`tools/call` 返回 HTTP 400/404）自动重新 `initialize` 并重试一次，运行中的 `runtime.status()["body_mcp_session_recoveries"]` 可查看次数。`doctor` 是新进程的一次性检查，不能读取正在运行的桥接进程内存计数。若真实插件使用不同的失效状态码，按日志处理并重启桥接。
 
 `doctor` 不发送 `set_emotion / play_action / speak_*`，因此不会让角色动，也不会调用模型或语音服务（它只读取大脑状态和模型连接摘要，不打印、保存密钥）。
 

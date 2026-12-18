@@ -180,6 +180,12 @@ PRIMARY KEY (action_id, action_at)
 
 轮询任务和命令任务共享 body 调用锁；`poll_events` 清空队列是线协议语义，轮询器是唯一调用者。
 
+## UE 会话失效与运行观测
+
+- UE 编辑器或 Play/Simulate 重启后，旧 `Mcp-Session-Id` 可能被拒绝。`McpBodyClient._post` 对 `tools/call` 收到的 HTTP 400/404 抛出 `BodySessionExpired`；`call()` 在互斥锁内 `initialize(force=True)` 后**只重试一次**。这里允许重试有副作用命令（`play_action/speak_*`）的原因是：HTTP 层在工具调用返回前就拒绝了请求，尚未到达 `execute_python`。响应超时/断线属于不确定是否执行，不会自动重放。
+- `session_recoveries` 统计重握手次数；`BridgeRuntime.status()` 给出 `body_ready`、`body_version`、运行中动作、活动语音、后台任务数、Journal counts、未 ACK 数、最近 10 条回执和恢复次数。`completed` 仅保留最近 512 条（`deque(maxlen=512)`），不充当第二份动作日志。
+- `dhbridge doctor` 额外读取已有回执库的计数，无副作用；如果数据库尚未创建不新建。
+
 ## 失败分类
 
 | 场景 | 回执/行为 |

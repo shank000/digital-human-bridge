@@ -108,6 +108,27 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         print(f"[FAIL] body MCP: {exc}")
         print("       确认 UE 工程正在运行、UnrealMCPToolkit 已加载，地址是 http://127.0.0.1:8000/mcp。")
     report["body"] = body_report
+    journal_report: dict[str, Any]
+    if cfg.db_path.is_file():
+        try:
+            journal = Journal(cfg.db_path)
+            counts = journal.counts()
+            unacked = len(journal.pending_ack())
+            journal.close()
+            journal_report = {"exists": True, "counts": counts, "unacked_receipts": unacked}
+            print(
+                f"[INFO] 桥接回执库: total={counts['total']} acked={counts['acked']} "
+                f"done={counts['done']} failed={counts['failed']} "
+                f"interrupted={counts['interrupted']} claimed={counts['claimed']} "
+                f"unacked={unacked}"
+            )
+        except Exception as exc:
+            journal_report = {"exists": True, "error": type(exc).__name__}
+            print(f"[WARN] 桥接回执库无法读取: {type(exc).__name__}")
+    else:
+        journal_report = {"exists": False}
+        print("[INFO] 桥接回执库尚未创建（首次 run 时创建）")
+    report["journal"] = journal_report
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     print("结论：" + ("桥接前置条件满足。" if good else "仍有前置条件未满足。"))

@@ -310,21 +310,29 @@ class FakeMcpBodyServer:
         self.thread: threading.Thread | None = None
         self.url = ""
         self.posts = 0
+        self.session_epoch = 1
+        self.session_id = "sim-session-1"
+
+    def invalidate_session(self) -> str:
+        """Simulate an editor/MCP restart: old session ids are now rejected."""
+        self.session_epoch += 1
+        self.session_id = f"sim-session-{self.session_epoch}"
+        return self.session_id
 
     def start(self) -> "FakeMcpBodyServer":
         sim = self.sim
 
         class Handler(BaseHTTPRequestHandler):
             server_version = "SimulatedBody/0.3"
-            session_id = "sim-session-1"
 
             def log_message(self, *args: Any) -> None:
                 pass
 
             def _send(self, status: int, payload: Any | None = None) -> None:
+                owner = self.server.owner  # type: ignore[attr-defined]
                 data = b"" if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
                 self.send_response(status)
-                self.send_header("Mcp-Session-Id", self.session_id)
+                self.send_header("Mcp-Session-Id", owner.session_id)
                 if payload is not None:
                     self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(data)))
@@ -342,8 +350,8 @@ class FakeMcpBodyServer:
                     self._send(400, {"error": "bad json"})
                     return
                 method = request.get("method")
-                if method != "initialize" and self.headers.get("Mcp-Session-Id") != self.session_id:
-                    self._send(400, {"error": "missing session"})
+                if method != "initialize" and self.headers.get("Mcp-Session-Id") != owner.session_id:
+                    self._send(404, {"error": "session not found"})
                     return
                 if method == "initialize":
                     self._send(200, {"jsonrpc": "2.0", "id": request.get("id"), "result": {

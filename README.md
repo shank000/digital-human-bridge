@@ -8,9 +8,9 @@
 |---|---|---|
 | 大脑 | [shank000/digital-human-brain](https://github.com/shank000/digital-human-brain) `ac499962` | `/ws/motion` 动作流、`/api/ack` 回执、`/api/voice/stream` 神经语音、`/api/stop` |
 | 身体 | [zangyegui/digital-human](https://github.com/zangyegui/digital-human) `0dcd2ca8` | UE 5.8.4 工程、MetaHuman、`http://127.0.0.1:8000/mcp` → Body API 0.3.0 |
-| 本仓库 | `linxi-body-bridge 0.1.0` | 情绪/动作映射、语音 PCM 转发、回执状态机、去重、中断、诊断、离线演示 |
+| 本仓库 | `linxi-body-bridge 0.2.0` | 情绪/动作映射、语音 PCM 转发、回执状态机、去重、中断、MCP 会话自恢复、诊断、离线演示 |
 
-> 状态：**初代 v1，可离线完整验证协议与状态机；真实 UE 编辑器联调步骤已给出，但本仓库的自动化验证不包含真实 MetaHuman 渲染。**
+> 状态：**初代 v0.2.0，可离线完整验证协议与状态机；真实 UE 编辑器联调步骤已给出，但本仓库的自动化验证不包含真实 MetaHuman 渲染。**
 
 ## 它解决什么问题
 
@@ -44,20 +44,22 @@
 
 ## 当前能力
 
-| 大脑输出 | 身体 0.3.0 | v1 处理 |
+| 大脑输出 | 身体 0.3.0 | v0.2 处理 |
 |---|---|---|
 | `expression`：14 种中文心境 + 强度 + 混合感受 | 六种离散表情 `idle/happy/sad/fear/surprise/anger`，强度参数尚不生效 | **已接入**：显式的有损映射；用强度调节淡入时长，原强度与混合感受保留在日志/回执 |
 | `gesture`：点头、摇头、挥手、摊手/伸手等 | `nod / shake_head / wave / offer_hand` 等 | **已接入 4 个**：`nod→nod`、`shake→shake_head`、`wave→wave`、`offer→offer_hand`；其余明确失败或显式无动作 |
 | `speak`：文本、情绪、重音、停顿等 Delivery | `speak_start → speak_audio → speak_end`；先收齐后播放，下巴按音量张合 | **已接入**：调用大脑的语音合成流，校验完整 PCM 后分块发送；等 `speech_finished` 才回 `done/audio-ended` |
 | `stop`：大脑打断后生成 | `stop_speech + stop_action + stop_move` | **已接入**：立刻取消等待中的语音/手势，按顺序停止身体，再回执 |
 | `gaze` | 没有只动眼睛/头的视线命令，`face_target` 会转整个身体 | **默认显式忽略**；`gaze_mode="face_target"` 可开启近似，默认不擅自把人转走 |
-| `sing / murmur / breath / lamp` | 无对应已审阅接口 | **明确回 `failed/unsupported...`**，不假装完成（v1 不支持清唱） |
+| `sing / murmur / breath / lamp` | 无对应已审阅接口 | **明确回 `failed/unsupported...`**，不假装完成（v0.2 不支持清唱） |
 
 完整表和理由见 [`dhbridge mappings`](docs/architecture.md)。
 
 ## 无需 UE、无需 API Key：先看离线演示
 
 需要 Python 3.11+。在仓库根目录：
+
+Windows 可直接双击 [`demo.bat`](demo.bat)；它会用 `py -3`（或 `python`）建立项目内虚拟环境、安装依赖并运行演示。
 
 ```powershell
 python -m venv .venv
@@ -119,19 +121,20 @@ Copy-Item config.example.toml dhbridge.toml
 - **进程崩溃不重放**：进程如果在“已登记、未收到完成事件”时退出，下次会把该动作回执为 `failed/bridge_restarted_before_completion`，而不是在新进程里重做一遍。
 - **不是收到命令就回成功**：表情立即被接受可回 `done`；手势要等 `action_finished`；语音要等 `speech_finished`；移动/视线要等 `move_finished`。
 - **停止优先**：`stop` 的编号大于此前所有待执行动作；桥接器把此前未开始的动作标为中断，取消正在等待的事件，并尽快停止身体。停止后再来的新动作（编号更大）不受影响。
+- **UE 重启自恢复**：UE 的 MCP 会话失效（`tools/call` 收到 HTTP 400/404）时，桥接器自动重新 `initialize` 并只重试这一次；请求尚未进入身体执行，所以不会重复副作用。运行中可用 `runtime.status()` 查看恢复次数；`doctor` 与 `runtime.status()` 可查看回执统计。
 - **输入是数据不是代码**：只允许白名单里的身体命令；所有参数经 JSON → base64 传递，不会被拼成 UE 侧 Python 源码。模型的文本永远不会成为骨骼控制命令。
 - **可核对而非假装**：身体不支持的 `sing / heart / lamp ...` 明确回失败；不支持的静默提示 `listen/blink/pause/look` 回 `done/noop:...`，日志和回执都写明没有物理动作。
 
 详细状态机见 [`docs/architecture.md`](docs/architecture.md)。
 
-## 已知限制（v1 必须知道）
+## 已知限制（初代系统必须知道）
 
 1. **表情表达能力受身体 0.3.0 限制**：只有六种离散预设，`intensity` 不生效，没有两种表情的交叉或混合。桥接器用淡入时长近似强度，但例如“难过中带着一点亲近”只能显示成 `sad`。这不是大脑情绪系统的完整保真投影。
 2. **语音不是流式起播**：UE 0.3.0 的 `speak_end` 之前必须收齐 PCM；口型由音量驱动，不是音素口型；说话时表情动画暂停，说完后恢复。桥接器会先等待大脑整段语音流结束再送身体。
 3. **UE 真实渲染未在本环境自动验收**：本仓库的离线测试验证了 MCP 线协议、映射、回执和中断；`SimBody` 不渲染 MetaHuman。需要按 [`docs/ue-setup.md`](docs/ue-setup.md) 在你的 UE 机器上完成人工检查。
 4. **依赖云服务**：大脑需要 DeepSeek 凭据；语音还需要 DeepSeek TTS 或百炼凭据。`speak` 合成失败会明确回 `failed/voice_http_*`，不会假装说过话。
 5. **只支持本机单用户**：没有鉴权、多租户或远程网络加固；沿用两个上游的环回地址与本机信任边界，不要把端口暴露公网。
-6. **v1 不支持的通道**：清唱 `sing`、思考短音 `murmur`、呼吸 `breath`、虚拟台灯 `lamp`、自定义表情骨架控制、VR 运行版本。默认不处理 `gaze`（可显式开启 `face_target` 近似）。
+6. **v0.2 不支持的通道**：清唱 `sing`、思考短音 `murmur`、呼吸 `breath`、虚拟台灯 `lamp`、自定义表情骨架控制、VR 运行版本。默认不处理 `gaze`（可显式开启 `face_target` 近似）。
 
 更多见 [`docs/limitations.md`](docs/limitations.md)。
 
@@ -143,14 +146,19 @@ Copy-Item config.example.toml dhbridge.toml
 .\.venv\Scripts\python.exe -m dhbridge mappings --json
 ```
 
-测试全部不需要 UE、云端模型或 API Key：覆盖情绪/手势映射、请求格式、NDJSON PCM 解码、MCP 客户端与模拟 MCP 服务器、SQLite 回执日志、完整离线演示、重复执行、ACK 失败重试、重启恢复、语音进行中打断、TTS 挂起期间打断、任务被新动作取代等。
+当前 72 项测试全部不需要 UE、云端模型或 API Key：覆盖情绪/手势映射、请求格式、NDJSON PCM 解码、MCP 客户端与模拟 MCP 服务器、MCP 会话过期自动重握手、运行状态快照、SQLite 回执日志、完整离线演示、重复执行、ACK 失败重试、重启恢复、语音进行中打断、TTS 挂起期间打断、任务被新动作取代等。
 
-如本机有大脑源码 checkout 和它的 Python 依赖，可运行针对**真实未经修改的大脑类**的契约检查（不调用云端模型）：
+如果本机有大脑源码及它的依赖，还可用 [`scripts/real_brain_e2e_check.py`](scripts/real_brain_e2e_check.py) 跑**成功语音**的真实服务端闭环（本地假模型 + 本地假 TTS，协议和 HTTP/WS 路径都是真的，不调用云、不运行 UE）。真实 UE 的现场验收仍需按 [`docs/ue-setup.md`](docs/ue-setup.md) 进行。
+
+如本机有大脑源码 checkout 和它的 Python 依赖，可运行两项针对真实未修改大脑源码的检查：
 
 ```powershell
 $env:BRAIN_SRC = "D:\path\to\digital-human-brain"
 .\.venv\Scripts\python.exe scripts\upstream_contract_check.py
+.\.venv\Scripts\python.exe scripts\real_brain_e2e_check.py
 ```
+
+后者会启动真实的大脑 FastAPI 服务、真实 WebSocket/ACK 路径、真实 TTS NDJSON 渲染与真实 MCP 客户端（身体为模拟器）；完全离线，不调用 DeepSeek/百炼，也不包含 UE 渲染。
 
 ## 上游分析与仓库结构
 
@@ -176,6 +184,8 @@ src/dhbridge/
   demo.py        脚本化大脑 + 模拟身体的完整离线演示
   cli.py         run / doctor / stop / mappings / demo
 ```
+
+根目录的 [`demo.bat`](demo.bat)、[`start_bridge.bat`](start_bridge.bat)、[`stop_bridge.bat`](stop_bridge.bat) 是 Windows 一键入口；`scripts/upstream_contract_check.py` 与 `scripts/real_brain_e2e_check.py` 是对真实大脑源码的可选契约/端到端检查。
 
 ## 授权
 

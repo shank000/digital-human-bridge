@@ -72,8 +72,29 @@ class BridgeRuntime:
         self._events_task: asyncio.Task | None = None
         self._cancelled_before = 0
         self._runner_task: asyncio.Task | None = None
-        self.completed: list[dict[str, Any]] = []
+        # Bounded recent history for diagnostics/tests, not a second action log.
+        self.completed: deque[dict[str, Any]] = deque(maxlen=512)
         self._body_version = ""
+
+    def status(self) -> dict[str, Any]:
+        """Cheap in-process snapshot for an operator/logging hook.
+
+        It contains no dialogue text, credential, or TTS bytes. `journal` is
+        read from SQLite, so calling this concurrently with the runtime is safe.
+        """
+        speech = self._active_speech
+        return {
+            "body_ready": self._body_ready.is_set(),
+            "body_version": self._body_version,
+            "body_mcp_session_recoveries": int(getattr(self.body, "session_recoveries", 0)),
+            "inflight_action_ids": sorted(self._inflight),
+            "active_speech_action_id": speech.action_id if speech is not None else None,
+            "pending_tasks": len(self._tasks),
+            "closing": self._closing.is_set(),
+            "journal": self.journal.counts(),
+            "unacked_receipts": len(self.journal.pending_ack()),
+            "recent_receipts": list(self.completed)[-10:],
+        }
 
     # ------------------------------------------------------------------ lifecycle
     async def initialize(self) -> None:

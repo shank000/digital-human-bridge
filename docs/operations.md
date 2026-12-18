@@ -12,6 +12,11 @@
 
 Windows 下 `.venv\Scripts\dhbridge.exe` 与 `python -m dhbridge` 等价。
 
+Windows 快捷脚本：`demo.bat` 创建虚拟环境并运行离线演示；`start_bridge.bat` 创建环境、复制示例配置（若不存在）、执行 `doctor` 后启动；`stop_bridge.bat` 发送人工中断。脚本优先使用 `py -3`，找不到时回退到 `python`。
+
+`doctor` 还会读取已有的 `state_db`（若存在），打印回执总数、done/failed/interrupted/claimed 与未确认 ACK 数，不出声、不消费事件、不写入动作。
+运行库中的 `BridgeRuntime.status()` 返回 `body_ready`、`body_version`、当前 in-flight 动作、活动语音、任务数、SQLite counts、未 ACK 数、最近 10 条回执，以及 `body_mcp_session_recoveries`；都是无台词/无凭据的诊断字段。
+
 ## 配置
 
 - 默认 `Config()` 指向 `brain_url=http://127.0.0.1:8765`、`body_url=http://127.0.0.1:8000/mcp`，DB 为相对当前目录的 `var/bridge.sqlite3`。
@@ -63,7 +68,7 @@ ack #24 done stop stopped
 | 桥接能连但对话不动 | 检查大脑动作日志：是否有 pending `gesture/expression/speak`，是否在 `brain` 里模型未配置导致没有动作；桥接只响应大脑输出 |
 | `failed/unsupported_sing...` | 该轮大脑选了清唱；v1 不支持，不会朗读歌词假装唱了 |
 | 字符乱码/控制台编码 | Windows 下使用 `-X utf8` 或 `$env:PYTHONUTF8=1`；日志与文件均为 UTF-8 |
-| 重启 UE 后桥接一直不可用 | 当前不自动重建 MCP 会话。停掉桥接再启动；大脑 pending 动作重发会由 Journal 去重 |
+| 重启 UE 的 Play 会话后 | 桥接器检测 MCP 会话被拒（HTTP 400/404）后会自动 `initialize` 并重试一次；运行中可用 `runtime.status()["body_mcp_session_recoveries"]` 核对恢复次数。真实插件的会话失效状态码仍需在 UE 机验收；如插件不按该方式拒绝，重启桥接器即可 |
 | 崩溃后同一动作显示 failed | 可能身体已经做完但桥接没来得及记录；这是防重复策略。人工确认后再发起新动作 |
 | 两个客户端/工具抢动作事件 | 不要与上游 `brain_client_stage1.py` 同时运行；它也会清空 `poll_events` |
 

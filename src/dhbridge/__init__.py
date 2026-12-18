@@ -1,6 +1,6 @@
 """Linxi Body Bridge: connect a digital-human brain to a Unreal Engine body."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 UPSTREAM_BODY = "zangyegui/digital-human"
 UPSTREAM_BRAIN = "shank000/digital-human-brain"
