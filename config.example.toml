@@ -1,0 +1,41 @@
+# Copy to dhbridge.toml and edit. Secrets never belong in this file.
+# The brain and the UE MCP both listen on loopback in their default setup.
+
+[bridge]
+brain_url = "http://127.0.0.1:8765"
+# Optional for a non-standard setup. Default: ws(s)://<brain_url>/ws/motion.
+# brain_ws_url = "ws://127.0.0.1:8765/ws/motion"
+body_url = "http://127.0.0.1:8000/mcp"
+
+# Relative to this config file. Contains receipts, not conversation transcripts.
+state_db = "var/bridge.sqlite3"
+
+# Leave empty to use whichever voice the brain settings selected. Or pin one:
+# "stella", "tide" or "lingxin". The corresponding cloud service must be configured.
+voice_id = ""
+voice_enabled = true
+voice_timeout_seconds = 120.0
+speech_timeout_seconds = 180.0
+speech_chunk_seconds = 0.4
+
+gesture_speed = 1.0
+gesture_timeout_seconds = 30.0
+
+# v1 default: ignore gaze. The body has no eye-only gaze command; optionally
+# "face_target" turns the whole body toward brain world.look() coordinates.
+# That assumes matching origins/facing and is deliberately opt-in.
+gaze_mode = "ignore"
+move_timeout_seconds = 15.0
+
+# The brain can carry 0..1 intensity; body API 0.3.0 ignores it. The bridge
+# uses intensity only to choose a fade duration inside these bounds.
+emotion_fade_min = 0.25
+emotion_fade_max = 0.60
+
+poll_interval_seconds = 0.12
+body_timeout_seconds = 15.0
+brain_timeout_seconds = 10.0
+reconnect_min_seconds = 1.0
+reconnect_max_seconds = 15.0
+ready_poll_seconds = 2.0
+log_level = "INFO"

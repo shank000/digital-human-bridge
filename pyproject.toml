@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "linxi-body-bridge"
+version = "0.1.0"
+description = "A receipt-driven bridge between Linxi's digital-human brain and its Unreal Engine body"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "digital-human-bridge contributors" }]
+dependencies = [
+  "websockets>=15,<18",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8",
+]
+
+[project.scripts]
+dhbridge = "dhbridge.cli:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+  "upstream: requires a local checkout of shank000/digital-human-brain (set BRAIN_SRC)",
+]
