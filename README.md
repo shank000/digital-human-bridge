@@ -8,9 +8,9 @@
 |---|---|---|
 | 大脑 | [shank000/digital-human-brain](https://github.com/shank000/digital-human-brain) `ac499962` | `/ws/motion` 动作流、`/api/ack` 回执、`/api/voice/stream` 神经语音、`/api/stop` |
 | 身体 | [zangyegui/digital-human](https://github.com/zangyegui/digital-human) `0dcd2ca8` | UE 5.8.4 工程、MetaHuman、`http://127.0.0.1:8000/mcp` → Body API 0.3.0 |
-| 本仓库 | `linxi-body-bridge 0.2.0` | 情绪/动作映射、语音 PCM 转发、回执状态机、去重、中断、MCP 会话自恢复、诊断、离线演示 |
+| 本仓库 | `linxi-body-bridge 0.2.1` | 情绪/动作映射、语音 PCM 转发、回执状态机、去重、中断、MCP 会话自恢复、诊断、离线演示、真实 DeepSeek 验证入口 |
 
-> 状态：**初代 v0.2.0，可离线完整验证协议与状态机；真实 UE 编辑器联调步骤已给出，但本仓库的自动化验证不包含真实 MetaHuman 渲染。**
+> 状态：**初代 v0.2.1，可离线完整验证协议与状态机，并已用真实 DeepSeek 推理 + 本地假 TTS 跑通服务端闭环；真实 UE 编辑器联调步骤已给出，但本仓库的自动化验证不包含真实 MetaHuman 渲染。**
 
 ## 它解决什么问题
 
@@ -159,6 +159,15 @@ $env:BRAIN_SRC = "D:\path\to\digital-human-brain"
 ```
 
 后者会启动真实的大脑 FastAPI 服务、真实 WebSocket/ACK 路径、真实 TTS NDJSON 渲染与真实 MCP 客户端（身体为模拟器）；完全离线，不调用 DeepSeek/百炼，也不包含 UE 渲染。
+
+要让这个检查调用**真实 DeepSeek 模型**而仍然使用本地假 TTS，显式加上 `--live-deepseek`：
+
+```powershell
+$env:DEEPSEEK_API_KEY = "<你的 DeepSeek 密钥>"   # 仅进程环境变量，不写入仓库或日志
+.\.venv\Scripts\python.exe scripts\real_brain_e2e_check.py --brain-src <brain checkout> --live-deepseek
+```
+
+不加该参数时不会发任何外部模型请求；加了之后只调用 DeepSeek API（实际产生费用），Qwen/云语音仍被本地合成 PCM 替代。密钥不会出现在输出 JSON、回执记录或文档中。
 
 ## 上游分析与仓库结构
 

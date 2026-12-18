@@ -27,6 +27,8 @@
 
 **v0.2.0 归档复验**：重新打包后的 v0.2.0 源码 ZIP 再次解压到全新目录，用另一个全新的 Python 3.12 虚拟环境做非 editable 安装；`python -m dhbridge --version` 输出 `dhbridge 0.2.0`，完整 pytest 退出码 0（72 项全部通过），离线 demo 退出码 0（`ok=true`，12/12 acked）。
 
+**v0.2.1 归档复验**：把 `digital-human-bridge-v0.2.1.zip` 解压到全新目录，用全新的 Python 3.12 虚拟环境做非 editable 安装；`python -m dhbridge --version` 输出 `dhbridge 0.2.1`，完整 pytest 退出码 0（72 项全部通过），离线 demo 退出码 0（`ok=true`，12/12 acked）。新增的仅是可选的 `--live-deepseek` 验证入口、文档与版本号，包内离线测试行为不变。
+
 ## 2. 离线端到端演示
 
 ```powershell
@@ -119,10 +121,45 @@ body_speech_duration=0.326s, body_emotion=happy, brain phase=idle
 
 完整动作序列为：`gaze` no-op、`gesture` listen no-op、`expression` 亲近→happy、`gaze` no-op、`gesture` nod→nod、`expression` 亲近→happy `already_active`、`speak` audio-ended。成功语音链路闭合，说明 `/api/voice/stream` 的请求、NDJSON 解码、身体分块、完成事件和 ACK 在真实大脑服务端上工作。它仍使用本地假 TTS 与模拟身体，不等于云 TTS 音质或 UE 真机播放验收。
 
-## 6. 没有验证的部分
+## 6. 真实 DeepSeek 推理 + 本地假 TTS（v0.2.1）
+
+拿到测试凭据后，用新加的 `--live-deepseek` 模式实际调用了一次 DeepSeek API。运行方式仍是 `scripts/real_brain_e2e_check.py --brain-src <checkout> --live-deepseek`；密钥只从进程环境变量 `DEEPSEEK_API_KEY` 读取，不进入脚本、数据库、输出 JSON 或仓库。
+
+- **真实部分**：真实 DeepSeek HTTPS `/models` 与 `/chat/completions` 请求（`deepseek-flash`、思考与 `reasoning_effort=max` 由原大脑代码发出）、真实未修改的 FastAPI 大脑服务、真实 `/ws/motion` 与 `/api/ack`、真实 `/api/voice/stream`。
+- **本地替代部分**：只覆盖了大脑 `DeepSeek` 客户端的 `speech()` 输出为 0.32 秒 24 kHz 合成 PCM；`streaming_voice` 与 `harness_enabled` 在此次验证中关闭，因此不会连接 Qwen 实时通道，也不会触发官方 DSH 工具调用。
+
+实测输入：`你好，林汐！今天第一次见面，请用一两句自然的话跟我打个招呼。`
+
+```text
+model_mode = live DeepSeek API
+tts_mode = synthetic local PCM
+model = deepseek-flash, status=在线, error 为空
+真实回复 = “你好，我是林汐。第一次见面，今天过得怎么样？”
+journal: total=8 acked=8 done=7 failed=1 interrupted=0 claimed=0
+speech #8: 桥接 done/audio-ended；brain recorded action done/audio-ended
+body 收到 speak_start → speak_audio → speak_end → speech_finished
+body_speech_duration=0.320s, brain phase=idle
+```
+
+真实模型这一轮选择的表情/手势序列：
+
+```text
+#1 gaze noop:gaze:user
+#2 gesture noop:listen
+#3 expression 亲近→happy
+#4 expression 亲近→happy | already_active
+#5 gaze noop:gaze:user
+#6 gesture failed unsupported_gesture:smile ...
+#7 expression 平静→idle
+#8 speak done audio-ended
+```
+
+这里唯一的 `failed` 是预期且有价值的：真实模型选择了大脑手势词表中的 `smile`，而身体 0.3.0 没有独立微笑手势；桥接器按设计明确回失败，不伪造身体完成，同时语音链路正常闭合。脚本的 `ok` 判据不把这种已声明的能力差距当成协议失败；离线固定场景仍要求 7/7 全部 done。
+
+## 7. 没有验证的部分
 
 - **未安装/运行 Unreal Engine 5.8.4**：没有真实 MetaHuman 表情/挥手/声音渲染，没有真实 MCP `execute_python` 插件的端到端，也没有 8000 端口真机连接；
-- **未调用真实 DeepSeek / 百炼**：真实 LLM 的情绪选择和真实 TTS 音质没有在本机验证；已验证请求被大脑 Pydantic 接受、真实大脑 TTS 渲染路径可用本地 PCM 替身走通，以及合成失败会被诚实回执；
+- **未调用真实百炼 / 云 TTS**：真实 TTS 音色、网络延迟与成功响应没有在本机验证；已用真实大脑 TTS 渲染路径加本地 PCM 替身走通，已验证合成失败会被诚实回执。真实 DeepSeek 只做了一轮固定输入验证（见 §6），不代表全面对话质量评估；
 - 未有真实麦克风、扬声器、浏览器画室或 VR 设备参与；
 - **未在真实 UnrealMCPToolkit 上验证会话过期返回码**：自动重新握手通过模拟 MCP 的 400/404 行为测得，现场需按 [`ue-setup.md`](ue-setup.md) 确认；
 - 因此不能把本文称为真实数字人整机验收。请按 [`ue-setup.md`](ue-setup.md) 在 UE 电脑上完成剩余人工验收。

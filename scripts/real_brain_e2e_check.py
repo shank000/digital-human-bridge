@@ -1,11 +1,14 @@
-"""Loopback-only integration check against a real brain server and simulated body.
+"""Loopback integration check against a real brain server and simulated body.
 
-No cloud account is needed:
+Default mode is completely offline:
 - a deterministic local model returns one decision;
 - an in-memory httpx transport answers DeepSeek's /models and /v1/tools/tts calls
   with a short synthetic PCM tone;
 - the real, unmodified brain FastAPI service renders that PCM at
   /api/voice/stream, while the bridge uses the real MCP client path and SimBody.
+
+With --live-deepseek, the model calls go to the real DeepSeek API using
+DEEPSEEK_API_KEY from the environment. Only TTS stays synthetic/local.
 
 This closes the protocol gap left by scripts/upstream_contract_check.py: the
 full success path /api/say -> /ws/motion -> voice synthesis -> speak_audio ->
@@ -16,6 +19,8 @@ environment. It does not run UE and does not prove MetaHuman rendering.
 
 Usage:
     python scripts/real_brain_e2e_check.py --brain-src ../digital-human-brain
+    $env:DEEPSEEK_API_KEY = "<your key>"
+    python scripts/real_brain_e2e_check.py --brain-src ../digital-human-brain --live-deepseek
 """
 
 from __future__ import annotations
@@ -55,7 +60,10 @@ async def wait_for(predicate, timeout: float):
     raise TimeoutError("real-brain e2e condition timed out")
 
 
-async def run_check(brain_src: Path) -> dict[str, Any]:
+async def run_check(
+    brain_src: Path, *, live_deepseek: bool = False, prompt: str | None = None,
+    timeout: float | None = None,
+) -> dict[str, Any]:
     # Import only after putting the requested checkout first on sys.path.
     import uvicorn
     import httpx
@@ -93,18 +101,43 @@ async def run_check(brain_src: Path) -> dict[str, Any]:
                 appraisal="good_news", next="share",
             )
 
-    transport = httpx.MockTransport(upstream)
     fixture_key = "fixture-only-not-a-real-api-key"
+    live_key = os.getenv("DEEPSEEK_API_KEY", "").strip() if live_deepseek else ""
+    if live_deepseek and len(live_key) < 12:
+        raise RuntimeError("DEEPSEEK_API_KEY is required for --live-deepseek")
+
+    if live_deepseek:
+        # Real LLM HTTP calls use DeepSeek's own network client. Only TTS is
+        # replaced: both flags are disabled so voice.speaking() never opens the
+        # real streaming TTS WebSocket; its HTTP speech method is synthetic.
+        class LiveDeepSeekFakeTTS(DeepSeek):
+            @property
+            def streaming_voice(self):
+                return False
+
+            @property
+            def harness_enabled(self):
+                return False
+
+            async def speech(self, text, voice):
+                tts_calls.append({"text_length": len(text), "voice_id": voice})
+                for offset in range(0, len(synth), 4800):
+                    yield synth[offset:offset + 4800]
+
+        api = LiveDeepSeekFakeTTS(live_key)
+    else:
+        api = DeepSeek(fixture_key, transport=httpx.MockTransport(upstream))
+
     with tempfile.TemporaryDirectory(prefix="dhbridge-real-brain-") as temp:
         folder = Path(temp)
         sim = SimBody(duration_scale=0.08)
         body_server = FakeMcpBodyServer(sim).start()
         brain_cfg = replace(
-            BrainConfig(db=folder / "brain.sqlite3"), token=fixture_key,
-            test_controls=True, idle_seconds=900,
+            BrainConfig(db=folder / "brain.sqlite3"),
+            token=live_key if live_deepseek else fixture_key,
+            test_controls=not live_deepseek, idle_seconds=900,
         )
-        api = DeepSeek(fixture_key, transport=transport)
-        model = ScriptedModel(brain_cfg, api=api)
+        model = Cognition(brain_cfg, api=api) if live_deepseek else ScriptedModel(brain_cfg, api=api)
         app = create_app(brain_cfg, model=model)
         server = uvicorn.Server(uvicorn.Config(
             app, host="127.0.0.1", port=0, access_log=False, log_level="error",
@@ -116,6 +149,11 @@ async def run_check(brain_src: Path) -> dict[str, Any]:
         try:
             await wait_for(lambda: bool(server.started and server.servers), 10)
             port = server.servers[0].sockets[0].getsockname()[1]
+            if live_deepseek:
+                # One real-model turn only: stop autonomous/background spending
+                # for this check (the temp DB is discarded afterwards).
+                brain = app.state.brain
+                brain.s.update(initiative=False, phone_on=False, living_on=False, background=False)
             cfg = replace(
                 Config(), brain_url=f"http://127.0.0.1:{port}", body_url=body_server.url,
                 state_db=str(folder / "bridge.sqlite3"), poll_interval_seconds=0.01,
@@ -132,9 +170,13 @@ async def run_check(brain_src: Path) -> dict[str, Any]:
                 lambda: runtime._events_task is not None and runtime._body_ready.is_set(), 5,
             )
             await asyncio.sleep(0.15)
+            utterance = prompt or (
+                "你好，林汐！今天第一次见面，请用一两句自然的话跟我打个招呼。"
+                if live_deepseek else "你好，林汐。"
+            )
             response = await asyncio.to_thread(
                 BrainClient(cfg)._json, "POST", "/api/say",
-                {"text": "你好，林汐。", "id": "real-brain-tts-e2e-1", "modality": "text"},
+                {"text": utterance, "id": "real-brain-tts-e2e-1", "modality": "text"},
             )
             if not (isinstance(response, dict) and response.get("accepted")):
                 raise AssertionError("brain did not accept the test utterance")
@@ -146,7 +188,7 @@ async def run_check(brain_src: Path) -> dict[str, Any]:
                 ).fetchone()
                 return dict(row) if row else None
 
-            speech = await wait_for(speech_done, 25)
+            speech = await wait_for(speech_done, timeout or (180 if live_deepseek else 25))
             # Let the body event consumer finish and brain acknowledge the last
             # receipt before taking the snapshot.
             await asyncio.sleep(0.25)
@@ -162,20 +204,40 @@ async def run_check(brain_src: Path) -> dict[str, Any]:
                  and row["id"] == speech["action_id"]), None,
             )
             brain_state = await asyncio.to_thread(BrainClient(cfg).state)
+            messages = brain_state.get("messages") or []
+            assistant = next(
+                (item.get("text", "") for item in reversed(messages)
+                 if isinstance(item, dict) and item.get("role") == "assistant"), "",
+            )
+            model_info = brain_state.get("model") if isinstance(brain_state.get("model"), dict) else {}
+            protocol_ok = bool(
+                tts_calls
+                and "speak_start" in body_calls and "speak_audio" in body_calls
+                and "speak_end" in body_calls
+                and recorded_speech is not None
+                and recorded_speech.get("status") == "done"
+                and recorded_speech.get("detail") == "audio-ended"
+                and counts["claimed"] == 0
+                and counts["acked"] == counts["total"]
+                and sim.emotion in {"idle", "happy", "sad", "fear", "surprise", "anger"}
+                and brain_state.get("phase") == "idle"
+            )
+            # A live model may choose a gesture that body 0.3.0 lacks (for
+            # example shrug); that is an honest failed bridge receipt, not a
+            # broken speech/protocol path. The fixture scenario expects 7 done.
+            if not live_deepseek:
+                protocol_ok = protocol_ok and counts["failed"] == 0
             result: dict[str, Any] = {
-                "ok": bool(
-                    tts_calls
-                    and "speak_start" in body_calls and "speak_audio" in body_calls
-                    and "speak_end" in body_calls
-                    and recorded_speech is not None
-                    and recorded_speech.get("status") == "done"
-                    and recorded_speech.get("detail") == "audio-ended"
-                    and counts["failed"] == 0 and counts["claimed"] == 0
-                    and counts["acked"] == counts["total"]
-                    and sim.emotion in {"idle", "happy", "sad", "fear", "surprise", "anger"}
-                    and brain_state.get("phase") == "idle"
-                ),
+                "ok": protocol_ok,
+                "model_mode": "live DeepSeek API" if live_deepseek else "deterministic local ScriptedModel",
+                "tts_mode": "synthetic local PCM" if live_deepseek else "httpx MockTransport PCM",
                 "say_response": response,
+                "utterance": utterance,
+                "model_info": {
+                    "name": model_info.get("name"), "display": model_info.get("display"),
+                    "status": model_info.get("status"), "error": model_info.get("error"),
+                },
+                "assistant_reply": assistant,
                 "tts_requests": len(tts_calls),
                 "tts_voice_ids": sorted({str(call.get("voice_id")) for call in tts_calls}),
                 "journal": counts,
@@ -195,7 +257,7 @@ async def run_check(brain_src: Path) -> dict[str, Any]:
                     {"id": row["action_id"], "status": row["status"], "detail": row["detail"]}
                     for row in sorted(completed, key=lambda item: item["action_id"])
                 ],
-                "fixture_only": True,
+                "fixture_only": not live_deepseek,
             }
             return result
         finally:
@@ -218,6 +280,12 @@ async def run_check(brain_src: Path) -> dict[str, Any]:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--brain-src", default=os.getenv("BRAIN_SRC", ""))
+    parser.add_argument(
+        "--live-deepseek", action="store_true",
+        help="call the real DeepSeek API with DEEPSEEK_API_KEY; TTS remains local/synthetic",
+    )
+    parser.add_argument("--prompt", default=None, help="optional user utterance for the check")
+    parser.add_argument("--timeout", type=float, default=None, help="seconds to wait for speech_finished")
     args = parser.parse_args()
     if not args.brain_src:
         print("set BRAIN_SRC or pass --brain-src", file=sys.stderr)
@@ -226,7 +294,9 @@ def main() -> int:
     if not (src / "linxi" / "server.py").is_file():
         print(f"not a brain checkout: {src}", file=sys.stderr)
         return 2
-    result = asyncio.run(run_check(src))
+    result = asyncio.run(run_check(
+        src, live_deepseek=args.live_deepseek, prompt=args.prompt, timeout=args.timeout,
+    ))
     print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
     return 0 if result["ok"] else 1
 
