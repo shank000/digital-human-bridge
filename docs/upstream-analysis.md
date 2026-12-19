@@ -7,7 +7,7 @@
 | 仓库 | [shank000/digital-human-brain](https://github.com/shank000/digital-human-brain) | [zangyegui/digital-human](https://github.com/zangyegui/digital-human) |
 | 本次核对提交 | `ac499962079e71de1117a7a331bdcdb4c592aba6` | `0dcd2ca89c72192a07ac2e3dbb88e80d16751637` |
 | 公开历史 | 2 个提交，最新提交时间 2026-12-17 UTC；仓库创建于同一天 | 9 个提交，2026-12-11 至 2026-12-16 |
-| 规模/语言 | 675 个文件；Python 约 3.4 MB，另有 JS/Java 等；核心 `linxi/` 约 3.48 万行 Python | GitHub 元数据约 382 MB；主体是 UE `Content/`，含 MetaHuman 资产；控制代码为 Python，文档为中文 |
+| 规模/语言 | 675 个文件；Python 约 3.4 MB，另有 JS/Java 等；核心 `digitalhuman/` 约 3.48 万行 Python | GitHub 元数据约 382 MB；主体是 UE `Content/`，含 MetaHuman 资产；控制代码为 Python，文档为中文 |
 | 定位 | 数字人“大脑”：云端大模型驱动的角色、对话、情绪、记忆、语音与行为调度 | 数字人“身体”：UE 5.8.4 工程，MetaHuman 角色、舞台、表情/手势/走动与说话接口 |
 | 控制版本 | 文档版本 3.25.2 | Body API 0.3.0 |
 | 项目级 LICENSE | 无（GitHub `license: null`）；有第三方许可 | 无项目级许可（`license: null`）；MetaHuman/UE 归 Epic 条款，MCP 插件为第三方 MIT |

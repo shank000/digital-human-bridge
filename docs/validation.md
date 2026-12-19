@@ -60,7 +60,7 @@
 .\.venv\Scripts\python.exe scripts\upstream_contract_check.py --brain-src <brain checkout>
 ```
 
-桥接器导入真实 `linxi.agent.Brain`，用本地确定性的 `QuietModel` 调用它自己的 `say()`，再解析它真实写入 SQLite 的 4 个 pending 动作：
+桥接器导入真实 `digitalhuman.agent.Brain`，用本地确定性的 `QuietModel` 调用它自己的 `say()`，再解析它真实写入 SQLite 的 4 个 pending 动作：
 
 ```json
 {
@@ -128,13 +128,13 @@ body_speech_duration=0.326s, body_emotion=happy, brain phase=idle
 - **真实部分**：真实 DeepSeek HTTPS `/models` 与 `/chat/completions` 请求（`deepseek-flash`、思考与 `reasoning_effort=max` 由原大脑代码发出）、真实未修改的 FastAPI 大脑服务、真实 `/ws/motion` 与 `/api/ack`、真实 `/api/voice/stream`。
 - **本地替代部分**：只覆盖了大脑 `DeepSeek` 客户端的 `speech()` 输出为 0.32 秒 24 kHz 合成 PCM；`streaming_voice` 与 `harness_enabled` 在此次验证中关闭，因此不会连接 Qwen 实时通道，也不会触发官方 DSH 工具调用。
 
-实测输入：`你好，林汐！今天第一次见面，请用一两句自然的话跟我打个招呼。`
+实测输入：`你好，数字人！今天第一次见面，请用一两句自然的话跟我打个招呼。`
 
 ```text
 model_mode = live DeepSeek API
 tts_mode = synthetic local PCM
 model = deepseek-flash, status=在线, error 为空
-真实回复 = “你好，我是林汐。第一次见面，今天过得怎么样？”
+真实回复 = “你好，我是数字人。第一次见面，今天过得怎么样？”
 journal: total=8 acked=8 done=7 failed=1 interrupted=0 claimed=0
 speech #8: 桥接 done/audio-ended；brain recorded action done/audio-ended
 body 收到 speak_start → speak_audio → speak_end → speech_finished

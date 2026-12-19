@@ -33,14 +33,14 @@ def main() -> int:
         print("BRAIN_SRC is not set; pass --brain-src", file=sys.stderr)
         return 2
     src = Path(args.brain_src).resolve()
-    if not (src / "linxi" / "agent.py").is_file():
+    if not (src / "digitalhuman" / "agent.py").is_file():
         print(f"not a brain checkout: {src}", file=sys.stderr)
         return 2
     sys.path.insert(0, str(src))
-    from linxi.agent import Brain  # noqa: PLC0415
-    from linxi.config import Config as BrainConfig  # noqa: PLC0415
-    from linxi.cognition import Decision, Cognition  # noqa: PLC0415
-    from linxi.server import Speech as BrainSpeech  # noqa: PLC0415
+    from digitalhuman.agent import Brain  # noqa: PLC0415
+    from digitalhuman.config import Config as BrainConfig  # noqa: PLC0415
+    from digitalhuman.cognition import Decision, Cognition  # noqa: PLC0415
+    from digitalhuman.server import Speech as BrainSpeech  # noqa: PLC0415
 
     from dhbridge.contracts import parse_action_message  # noqa: PLC0415
     from dhbridge.emotion import plan_emotion  # noqa: PLC0415
@@ -61,7 +61,7 @@ def main() -> int:
 
         async def decide(self, history, situation, proactive=False, **kwargs):
             return Decision(
-                say="你好，我是林汐。", look="user", gesture="wave",
+                say="你好，我是数字人。", look="user", gesture="wave",
                 appraisal="curious", next="share",
             )
 
@@ -76,7 +76,7 @@ def main() -> int:
             brain.subscribe()
             # A direct host action: no model credential or network required.
             # The same face()/say() path is used by a normal conversation.
-            brain.say("你好，我是林汐。", gesture="wave", target="user", source="local")
+            brain.say("你好，我是数字人。", gesture="wave", target="user", source="local")
             raw_actions = brain.store.actions(0, 120)
             actions = parse_action_message({"now": clock(), "actions": raw_actions})
             report: dict[str, Any] = {"brain_commit": "ac499962", "action_count": len(actions), "kinds": {}}

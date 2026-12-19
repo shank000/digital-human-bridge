@@ -1,4 +1,4 @@
-"""Linxi Body Bridge: connect a digital-human brain to a Unreal Engine body."""
+"""DigitalHuman Body Bridge: connect a digital-human brain to a Unreal Engine body."""
 
 __version__ = "0.2.1"
 

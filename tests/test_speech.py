@@ -11,7 +11,7 @@ from dhbridge.speech import (
 
 
 def speak_action(**args):
-    base = {"text": "你好，我是林汐。", "delivery": {"name": "欣喜", "intensity": 0.8}}
+    base = {"text": "你好，我是数字人。", "delivery": {"name": "欣喜", "intensity": 0.8}}
     base.update(args)
     return BrainAction(9, "speak", base)
 
@@ -26,7 +26,7 @@ def test_request_binds_action_id_and_uses_delivery_not_arbitrary_fields():
         "color": "轻声", "strength": 99, "pace": 0.95, "beat": {"cut": 3, "seconds": 0.5},
         "unknown": "not copied",
     }))
-    assert request["text"] == "你好，我是林汐。"
+    assert request["text"] == "你好，我是数字人。"
     assert request["mood"] == "难过" and request["speech_action"] == 9
     assert request["intensity"] == 0.83 and request["rests"] == [2, 8]
     assert request["strength"] == 1.3 and request["pace"] == 0.95

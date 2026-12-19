@@ -1,4 +1,4 @@
-# 林汐数字人 · Body Bridge
+# 数字人数字人 · Body Bridge
 
 **把大脑的情绪、表情、肢体动作和语音，可靠地送到 Unreal Engine 的 MetaHuman 身体上。**
 
@@ -8,7 +8,7 @@
 |---|---|---|
 | 大脑 | [shank000/digital-human-brain](https://github.com/shank000/digital-human-brain) `ac499962` | `/ws/motion` 动作流、`/api/ack` 回执、`/api/voice/stream` 神经语音、`/api/stop` |
 | 身体 | [zangyegui/digital-human](https://github.com/zangyegui/digital-human) `0dcd2ca8` | UE 5.8.4 工程、MetaHuman、`http://127.0.0.1:8000/mcp` → Body API 0.3.0 |
-| 本仓库 | `linxi-body-bridge 0.2.1` | 情绪/动作映射、语音 PCM 转发、回执状态机、去重、中断、MCP 会话自恢复、诊断、离线演示、真实 DeepSeek 验证入口 |
+| 本仓库 | `digitalhuman-body-bridge 0.2.1` | 情绪/动作映射、语音 PCM 转发、回执状态机、去重、中断、MCP 会话自恢复、诊断、离线演示、真实 DeepSeek 验证入口 |
 
 > 状态：**初代 v0.2.1，可离线完整验证协议与状态机，并已用真实 DeepSeek 推理 + 本地假 TTS 跑通服务端闭环；真实 UE 编辑器联调步骤已给出，但本仓库的自动化验证不包含真实 MetaHuman 渲染。**
 
@@ -22,7 +22,7 @@
 桥接器负责把它们可靠地接起来：
 
 ```text
-           ┌────────────── 大脑 Linxi（本机 8765）──────────────┐
+           ┌────────────── 大脑 DigitalHuman（本机 8765）──────────────┐
            │ 情绪状态 → gaze / gesture / expression / speak / stop │
            └───────────────┬──────────────────────▲──────────────┘
                            │ /ws/motion 待执行动作  │ /api/ack 真实回执

@@ -94,7 +94,7 @@ BridgeRuntime ── asyncio body lock ── body.call ── Sim/UE MCP
 
 ```json
 {
-  "text": "你好，我是林汐。",
+  "text": "你好，我是数字人。",
   "mood": "欣喜",
   "intensity": 0.86,
   "speech_action": 27,

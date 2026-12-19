@@ -12,7 +12,7 @@ EXPECTED = {
 
 
 def test_every_pinned_brain_emotion_has_a_body_label():
-    # Mirrors linxi.mind.EMOTION in brain commit ac499962.
+    # Mirrors digitalhuman.mind.EMOTION in brain commit ac499962.
     assert set(BY_NAME) == set(EXPECTED)
     assert set(BY_NAME.values()) <= set(BODY_EMOTIONS)
     for name, label in EXPECTED.items():

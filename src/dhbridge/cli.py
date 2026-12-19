@@ -1,4 +1,4 @@
-"""Command line entry points for Linxi Body Bridge."""
+"""Command line entry points for DigitalHuman Body Bridge."""
 
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         print(f"配置错误：{exc}", file=sys.stderr)
         return 2
     _configure_logging(cfg.log_level)
-    print("Linxi Body Bridge")
+    print("DigitalHuman Body Bridge")
     print(f"  brain : {cfg.brain_url}  ({cfg.motion_ws_url})")
     print(f"  body  : {cfg.body_url}")
     print(f"  state : {cfg.db_path}")
@@ -73,7 +73,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         return 2
     report: dict[str, Any] = {"bridge_version": __version__, "config": cfg.public_dict()}
     good = True
-    print("Linxi Body Bridge 医生")
+    print("DigitalHuman Body Bridge 医生")
     print(f"  bridge={__version__}  state_db={cfg.db_path}")
     print(f"  brain={cfg.brain_url}  body={cfg.body_url}")
     brain = BrainClient(cfg)
@@ -196,7 +196,7 @@ def cmd_demo(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="dhbridge",
-        description="林汐大脑 ↔ Unreal 身体：可验证的情绪、表情、动作与语音桥接器",
+        description="数字人大脑 ↔ Unreal 身体：可验证的情绪、表情、动作与语音桥接器",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)

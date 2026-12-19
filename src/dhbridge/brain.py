@@ -45,7 +45,7 @@ class BrainClient:
         timeout: float | None = None,
     ) -> tuple[bytes, dict[str, str]]:
         url = self.base + path
-        headers = {"Accept": "application/json", "User-Agent": "linxi-body-bridge/0.1"}
+        headers = {"Accept": "application/json", "User-Agent": "digitalhuman-body-bridge/0.1"}
         data = None
         if payload is not None:
             data = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8")
@@ -76,7 +76,7 @@ class BrainClient:
     def state(self) -> dict[str, Any]:
         state = self._json("GET", "/api/state")
         if not isinstance(state, dict) or "emotion" not in state:
-            raise BrainUnavailable("service at brain_url is not Linxi (missing emotion)")
+            raise BrainUnavailable("service at brain_url is not DigitalHuman (missing emotion)")
         return state
 
     def ack(self, receipts: list[Receipt]) -> list[int]:

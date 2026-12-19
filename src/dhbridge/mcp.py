@@ -111,7 +111,7 @@ class McpBodyClient:
                 "jsonrpc": "2.0", "id": self._id(), "method": "initialize",
                 "params": {
                     "protocolVersion": "2025-03-26", "capabilities": {},
-                    "clientInfo": {"name": "linxi-body-bridge", "version": __version__},
+                    "clientInfo": {"name": "digitalhuman-body-bridge", "version": __version__},
                 },
             })
             if not isinstance(reply, dict) or not isinstance(reply.get("result"), dict):
@@ -131,7 +131,7 @@ class McpBodyClient:
         headers = {
             "Content-Type": "application/json",
             "Accept": "application/json, text/event-stream",
-            "User-Agent": "linxi-body-bridge/0.1",
+            "User-Agent": "digitalhuman-body-bridge/0.1",
         }
         if self.session:
             headers["Mcp-Session-Id"] = self.session
@@ -213,7 +213,7 @@ class McpBodyClient:
         source = (
             "import base64,json\n"
             f"request=json.loads(base64.b64decode({inner!r}))\n"
-            "import digital_human_api as api\n"
+            "import digitalhuman_api as api\n"
             "print(api.report(api.call(request['command'], **request['args'])))\n"
         )
         wrapped = base64.b64encode(source.encode("utf-8")).decode("ascii")

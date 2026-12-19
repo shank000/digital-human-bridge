@@ -26,7 +26,7 @@ SCENES = [
         "title": "开心 · 挥手 · 出声",
         "expression": {"name": "欣喜", "expression": "joy", "intensity": 0.86},
         "gesture": {"name": "wave", "label": "挥手", "duration": 2.45},
-        "text": "你好，我是林汐。今天见到你，我很开心。",
+        "text": "你好，我是数字人。今天见到你，我很开心。",
         "delivery": {"name": "欣喜", "expression": "joy", "intensity": 0.86},
     },
     {

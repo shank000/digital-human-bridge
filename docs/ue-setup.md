@@ -6,7 +6,7 @@
 
 1. **Unreal Engine 5.8.4**：按上游 [README](https://github.com/zangyegui/digital-human/blob/main/README.md) 和[环境配置](https://github.com/zangyegui/digital-human/blob/main/docs/04-%E7%8E%AF%E5%A2%83%E9%85%8D%E7%BD%AE.md)安装。上游当前只说明 Windows 11 / UE 5.8.4 环境，其他版本未验证。
 2. **身体仓库**：直接克隆 [zangyegui/digital-human](https://github.com/zangyegui/digital-human)，保留 Git LFS。上游说有一个约 115 MB 的文件走 LFS；缺少它时角色可能不完整。
-3. **大脑仓库**：按[环境配置指南](https://github.com/shank000/digital-human-brain/blob/main/docs/04-%E7%8E%AF%E5%A2%83%E9%85%8D%E7%BD%AE.md)启动 Linxi 服务，地址保持默认 `http://127.0.0.1:8765`。配好 DeepSeek 连接并至少完成一次文字对话；要做语音，还需要在“声音与动作”配好一个 TTS（DeepSeek 音色或百炼）。
+3. **大脑仓库**：按[环境配置指南](https://github.com/shank000/digital-human-brain/blob/main/docs/04-%E7%8E%AF%E5%A2%83%E9%85%8D%E7%BD%AE.md)启动 DigitalHuman 服务，地址保持默认 `http://127.0.0.1:8765`。配好 DeepSeek 连接并至少完成一次文字对话；要做语音，还需要在“声音与动作”配好一个 TTS（DeepSeek 音色或百炼）。
 4. **桥接仓库**：Python 3.11+，建议直接使用 CPU 版 Python 3.12/3.13 的虚拟环境：
 
 ```powershell
@@ -81,7 +81,7 @@ python <身体仓库>\docs\brain_client_stage1.py body
 |---|---|---|
 | 情绪基础 | 先让大脑在对话里开心/难过；或查看桥接日志的 `expression #... 欣喜 -> happy` | 对应 MetaHuman 表情切换，`fade_seconds` 在 0.25–0.60 秒内；日志能看到原情绪名和映射后标签 |
 | 表情不被无依据重发 | 连续两轮同一情绪 | 大脑若仍发 `expression`，桥接会照发一次；身体会重播表情动画。这是上游模型/大脑策略，不是桥接自行周期重发 |
-| 情绪期间说话 | 让林汐说一句带情绪的话 | 说话时脸被下巴占用，表情可能暂停；语音播完后回到该情绪预设 |
+| 情绪期间说话 | 让数字人说一句带情绪的话 | 说话时脸被下巴占用，表情可能暂停；语音播完后回到该情绪预设 |
 | 手势 | 当大脑输出 `wave` / `nod` / `shake` / `offer` | 日志 `gesture:...->...`；只有身体发回 `action_finished(success=true)` 才 `done`。若句子说话同时输出，两者可并行 |
 | 语音完整播放 | 说完一整句后观察 | 日志依次出现 `speech #N synthesised ...`、身体 `speak_*`、最终 `ack #N done audio-ended`，并听到完整声音 |
 | 无凭据语音 | 去掉 TTS 凭据或让 TTS 返回错误 | 日志 `ack #N failed voice_http_...`；身体不会假装朗读；大脑仍保留文本，可根据状态提示处理 |
@@ -100,7 +100,7 @@ python <身体仓库>\docs\brain_client_stage1.py body
 ## 第四步：关闭和复位
 
 - 正常停止桥接：在运行的终端按 `Ctrl+C`。它只停止桥接进程，**不会**替大脑调用 `/api/stop`。要礼貌停止当前输出，先用 `python -m dhbridge stop`。
-- 结束大脑：按大脑自己的 `关闭林汐.bat` 或 `run.py --stop`。只关闭浏览器标签不等于停止后台。
+- 结束大脑：按大脑自己的 `关闭数字人.bat` 或 `run.py --stop`。只关闭浏览器标签不等于停止后台。
 - 复位桥接回执日志：先停桥接，再备份/删除 `var/bridge.sqlite3*`。删除后旧动作会按全新动作处理，**可能导致重复执行**；仅在开发测试、确认大脑没有 pending 动作时进行。
 - 关闭 UE 的 Play/Simulate；不要再把 8000 或 8765 暴露到公网。
 

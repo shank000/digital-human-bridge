@@ -68,10 +68,10 @@ async def run_check(
     import uvicorn
     import httpx
     sys.path.insert(0, str(brain_src))
-    from linxi.cloud import DeepSeek  # noqa: PLC0415
-    from linxi.cognition import Cognition, Decision  # noqa: PLC0415
-    from linxi.config import Config as BrainConfig  # noqa: PLC0415
-    from linxi.server import create_app  # noqa: PLC0415
+    from digitalhuman.cloud import DeepSeek  # noqa: PLC0415
+    from digitalhuman.cognition import Cognition, Decision  # noqa: PLC0415
+    from digitalhuman.config import Config as BrainConfig  # noqa: PLC0415
+    from digitalhuman.server import create_app  # noqa: PLC0415
 
     from dhbridge.brain import BrainClient  # noqa: PLC0415
     from dhbridge.config import Config  # noqa: PLC0415
@@ -171,8 +171,8 @@ async def run_check(
             )
             await asyncio.sleep(0.15)
             utterance = prompt or (
-                "你好，林汐！今天第一次见面，请用一两句自然的话跟我打个招呼。"
-                if live_deepseek else "你好，林汐。"
+                "你好，数字人！今天第一次见面，请用一两句自然的话跟我打个招呼。"
+                if live_deepseek else "你好，数字人。"
             )
             response = await asyncio.to_thread(
                 BrainClient(cfg)._json, "POST", "/api/say",
@@ -291,7 +291,7 @@ def main() -> int:
         print("set BRAIN_SRC or pass --brain-src", file=sys.stderr)
         return 2
     src = Path(args.brain_src).resolve()
-    if not (src / "linxi" / "server.py").is_file():
+    if not (src / "digitalhuman" / "server.py").is_file():
         print(f"not a brain checkout: {src}", file=sys.stderr)
         return 2
     result = asyncio.run(run_check(

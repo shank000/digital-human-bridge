@@ -123,7 +123,7 @@ def test_brain_error_detail_is_bounded_and_status_preserved():
         assert "语音服务未配置" in caught.value.detail
 
 
-def test_non_linxi_or_bad_service_fails_check(monkeypatch):
+def test_non_digitalhuman_or_bad_service_fails_check(monkeypatch):
     client = BrainClient(Config(brain_url="http://127.0.0.1:1"))
     assert client.check()[0] is False
 
