@@ -213,7 +213,7 @@ class McpBodyClient:
         source = (
             "import base64,json\n"
             f"request=json.loads(base64.b64decode({inner!r}))\n"
-            "import digitalhuman_api as api\n"
+            "import digital_human_api as api\n"
             "print(api.report(api.call(request['command'], **request['args'])))\n"
         )
         wrapped = base64.b64encode(source.encode("utf-8")).decode("ascii")
