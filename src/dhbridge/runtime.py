@@ -14,7 +14,7 @@ from .config import Config
 from .contracts import (
     BrainAction, ContractError, Receipt, clean_detail, parse_action_message,
 )
-from .emotion import plan_emotion
+from .emotion import BODY_EMOTIONS, plan_emotion
 from .gestures import plan_gaze, plan_gesture
 from .journal import Journal
 from .mcp import BodyProtocolError, BodyResult, BodyUnavailable
@@ -59,6 +59,7 @@ class BridgeRuntime:
         self.loop = loop
         self._body_lock = asyncio.Lock()
         self._expression_lock = asyncio.Lock()
+        self._body_warmup_lock = asyncio.Lock()
         self._closing = asyncio.Event()
         self._body_ready = asyncio.Event()
         self._idle = asyncio.Event()
@@ -187,10 +188,11 @@ class BridgeRuntime:
                     warned = True
             else:
                 if result.ok and result.data.get("running"):
-                    self._body_ready.set()
-                    if warned:
-                        log.info("UE body is running")
-                    return
+                    if not self.config.warm_up_body or await self._warm_up_body():
+                        self._body_ready.set()
+                        if warned:
+                            log.info("UE body is running")
+                        return
                 if not warned:
                     log.info("waiting for UE editor Play or Simulate (body API is reachable, running=false)")
                     warned = True
@@ -198,6 +200,42 @@ class BridgeRuntime:
                 raise TimeoutError("UE body did not enter Play/Simulate in time")
             await asyncio.sleep(self.config.ready_poll_seconds)
         raise asyncio.CancelledError
+
+    async def _warm_up_body(self) -> bool:
+        """Prepare a fresh Simulate world for the first action.
+
+        The upstream body starts in its editor rest pose and with no emotion
+        until a command arrives.  In-place mode attaches the body control rig
+        and stands it naturally; an idle face starts the blink cycle.  This is
+        deliberately opt-in because the original bridge contract's tests use a
+        small simulator without every UI preparation command.
+        """
+        async with self._body_warmup_lock:
+            if self._body_ready.is_set():
+                return True
+            try:
+                mode = await self._call_body("set_mode", mode="in_place")
+                if not mode.ok:
+                    log.warning("body warm-up set_mode failed: %s", mode.error_code or "unknown")
+                    return False
+                stand = await self._call_body("stand")
+                if not stand.ok:
+                    log.warning("body warm-up stand failed: %s", stand.error_code or "unknown")
+                    return False
+                state = await self._call_body("get_state")
+                if state.ok and state.data.get("running"):
+                    emotion = state.data.get("emotion")
+                    if emotion in BODY_EMOTIONS:
+                        self._last_body_emotion = emotion
+                    elif emotion is None:
+                        idle = await self._call_body("set_emotion", label="idle", fade_seconds=0.0)
+                        if idle.ok:
+                            self._last_body_emotion = "idle"
+                log.info("body warm-up: in_place stance ready")
+                return True
+            except (BodyUnavailable, BodyProtocolError) as exc:
+                log.info("body warm-up unavailable (%s); will retry", type(exc).__name__)
+                return False
 
     # ------------------------------------------------------------------ dispatch and journal
     def _track(self, task: asyncio.Task) -> None:
@@ -621,6 +659,7 @@ class BridgeRuntime:
             # harmless diagnostics. poll_events already consumed them.
 
     async def _poll_events_loop(self) -> None:
+        state_check_countdown = 10
         while not self._closing.is_set():
             try:
                 result = await self._call_body("poll_events")
@@ -639,6 +678,22 @@ class BridgeRuntime:
                 elif result.error_code == "not_running":
                     self._body_ready.clear()
                     self._last_body_emotion = None
+            # Upstream poll_events() succeeds even after Play stops. Periodically
+            # ask get_state so a restarted Simulate starts with a fresh warm-up
+            # instead of leaving _body_ready stale from the old world.
+            if self.config.warm_up_body and self._body_ready.is_set():
+                state_check_countdown -= 1
+                if state_check_countdown <= 0:
+                    state_check_countdown = 10
+                    try:
+                        state = await self._call_body("get_state")
+                    except (BodyUnavailable, BodyProtocolError):
+                        pass
+                    else:
+                        if state.ok and not state.data.get("running"):
+                            self._body_ready.clear()
+                            self._last_body_emotion = None
+                            log.info("UE body left Play/Simulate; waiting for the next session")
             try:
                 await asyncio.sleep(self.config.poll_interval_seconds)
             except asyncio.CancelledError:

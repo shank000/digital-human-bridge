@@ -28,6 +28,11 @@ class Config:
 
     gesture_speed: float = 1.0
     gesture_timeout_seconds: float = 30.0
+    # When a Play/Simulate session starts, put the UI body into its natural
+    # stance and idle face before delivering actions. Off by default so the
+    # existing bridge contract/tests stay unchanged; enable in dhbridge.toml
+    # when driving the real digital-human-body project.
+    warm_up_body: bool = False
     # "ignore" (v1 default) or "face_target". face_target turns the whole body
     # using world.look()'s xyz = [right, up, forward] metres, not eye-only gaze.
     gaze_mode: str = "ignore"
