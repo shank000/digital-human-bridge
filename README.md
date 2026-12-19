@@ -1,4 +1,4 @@
-# 数字人数字人 · Body Bridge
+# 数字人 · Body Bridge
 
 **把大脑的情绪、表情、肢体动作和语音，可靠地送到 Unreal Engine 的 MetaHuman 身体上。**
 
