@@ -326,6 +326,22 @@ def test_unsupported_actions_and_noop_gestures_have_honest_receipts(tmp_path):
     asyncio.run(scenario())
 
 
+def test_action_does_not_stay_claimed_forever_when_body_is_not_running(tmp_path):
+    async def scenario():
+        async with running(tmp_path, body_ready_timeout_seconds=0.05) as (runtime, sim, brain, journal):
+            sim.running = False
+            runtime._body_ready.clear()
+            await runtime.dispatch([action(1, "gesture", name="nod")])
+            await runtime.wait_idle(timeout=1.0)
+            receipt = brain.receipts[0]
+            assert receipt.status == "failed"
+            assert receipt.detail == "body_not_running_timeout"
+            assert runtime._inflight == set()
+            assert journal.counts()["claimed"] == 0
+
+    asyncio.run(scenario())
+
+
 def test_voice_http_error_becomes_failed_receipt_without_talking_to_body(tmp_path):
     async def scenario():
         brain = RecordingBrain(voice_error=BrainHTTPError(409, "语音服务未配置"))

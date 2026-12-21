@@ -285,7 +285,11 @@ class BridgeRuntime:
 
     async def _execute_claimed(self, action: BrainAction) -> None:
         try:
-            await self.wait_body_running()
+            try:
+                await self.wait_body_running(timeout=self.config.body_ready_timeout_seconds)
+            except TimeoutError:
+                await self._finish(action, "failed", "body_not_running_timeout")
+                return
             if self._preempted(action):
                 await self._finish(action, "interrupted", "stopped_before_start")
                 return

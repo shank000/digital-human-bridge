@@ -46,6 +46,10 @@ class Config:
     reconnect_min_seconds: float = 1.0
     reconnect_max_seconds: float = 15.0
     ready_poll_seconds: float = 2.0
+    # An action must not stay claimed forever when UE is closed or not in
+    # Play/Simulate. After this many seconds waiting for a running body, close
+    # the receipt as failed instead of accumulating tasks/journal claims.
+    body_ready_timeout_seconds: float = 30.0
     log_level: str = "INFO"
 
     def __post_init__(self) -> None:
@@ -70,7 +74,7 @@ class Config:
             "gesture_timeout_seconds", "move_timeout_seconds",
             "body_timeout_seconds", "brain_timeout_seconds",
             "reconnect_min_seconds", "reconnect_max_seconds",
-            "poll_interval_seconds", "ready_poll_seconds",
+            "poll_interval_seconds", "ready_poll_seconds", "body_ready_timeout_seconds",
         ):
             if getattr(self, name) <= 0:
                 raise ConfigError(f"{name} must be greater than zero")
